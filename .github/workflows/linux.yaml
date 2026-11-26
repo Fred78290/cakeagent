@@ -1,4 +1,4 @@
-name: Build Prerealase CakeAgent
+name: Build Release CakeAgent
 on:
   push:
     branches:
