@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"os/user"
@@ -492,5 +493,60 @@ func TestAppEnvFallsBackToX11OnlyWhenTheCompositorServesIt(t *testing.T) {
 
 	if got, _ := envValue(vars, "DISPLAY"); got != ":3" {
 		t.Fatalf("session services get the X display too: %v", vars)
+	}
+}
+
+// A shell must not wait for a host to show the guest's windows: a compositor that said hello and serves its socket
+// is ready.
+func TestEnsureUserDoesNotWaitForAHost(t *testing.T) {
+	current, err := user.Current()
+
+	if err != nil {
+		t.Skip(err)
+	}
+
+	a, err := LookupAccount(current.Username)
+
+	if err != nil {
+		t.Skip(err)
+	}
+
+	cfg := Config{SocketName: fmt.Sprintf("wayland-test-%d", os.Getpid())}
+	var listener net.Listener
+
+	for _, dir := range runtimeDirCandidates(a) {
+		if listener, err = net.Listen("unix", filepath.Join(dir, cfg.SocketName)); err == nil {
+			break
+		}
+	}
+
+	if listener == nil {
+		t.Skipf("no runtime directory to listen in: %v", err)
+	}
+
+	defer listener.Close()
+
+	hub := &Hub{}
+	hub.greet(a.UID)
+
+	// The user is already claimed: EnsureUser starts no compositor.
+	sup := &supervisor{ctx: context.Background(), cfg: cfg, hub: hub, users: map[string]bool{a.Name: true}}
+
+	activeMu.Lock()
+	previous := activeSupervisor
+	activeSupervisor = sup
+	activeMu.Unlock()
+
+	defer func() {
+		activeMu.Lock()
+		activeSupervisor = previous
+		activeMu.Unlock()
+	}()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	if err := EnsureUser(ctx, a.Name); err != nil {
+		t.Fatal(err)
 	}
 }

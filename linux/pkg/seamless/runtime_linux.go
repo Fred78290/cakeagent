@@ -730,9 +730,9 @@ func EnsureUser(ctx context.Context, name string) error {
 	defer tick.Stop()
 
 	for s.ctx.Err() == nil {
-		// Ready means the supervised compositor is attached to the hub, and its Wayland socket answers: a socket
-		// alone could be anyone's listener, and an attached compositor may not serve its clients yet.
-		if s.hub.Attached(a.UID) {
+		// Ready means the compositor identified itself to the hub, whether or not a host shows its windows, and its Wayland
+		// socket answers: a socket alone could be anyone's listener, and a compositor that said hello may be gone since.
+		if s.hub.Identified(a.UID) {
 			if _, ok := liveRuntimeDir(s.cfg, a); ok {
 				return nil
 			}
