@@ -192,7 +192,6 @@ func serverOptions(cfg *types.Config) ([]grpc.ServerOption, error) {
 	// A client with the password may present a certificate of another CA, or none: the handshake takes it and the
 	// interceptors decide.
 	config.ClientAuth = tls.RequestClientCert
-	config.ClientCAs = nil
 
 	tlsKey := cfg.TlsKey
 	auth := &authenticator{
