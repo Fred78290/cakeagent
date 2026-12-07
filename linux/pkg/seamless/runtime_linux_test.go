@@ -550,3 +550,46 @@ func TestEnsureUserDoesNotWaitForAHost(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// The hello of a compositor that is gone must not vouch for the one that replaces it.
+func TestNewCompositorHasToSayHelloItself(t *testing.T) {
+	cfg, out := testConfig(t, `echo started >> $OUT; sleep 5`)
+
+	a, err := LookupAccount(cfg.User)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	hub := &Hub{}
+	hub.greet(a.UID)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	sup := &supervisor{ctx: ctx, cfg: cfg.WithDefaults(), hub: hub, users: map[string]bool{a.Name: true}}
+	done := make(chan struct{})
+
+	go func() {
+		defer close(done)
+
+		sup.runUser(a.Name, true)
+	}()
+
+	waitFor(t, "the compositor to start", 5*time.Second, func() bool {
+		_, err := os.Stat(out)
+		return err == nil
+	})
+
+	if hub.Identified(a.UID) {
+		t.Error("the hello of the previous compositor still vouches for the new one")
+	}
+
+	cancel()
+
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the worker did not stop with its context")
+	}
+}

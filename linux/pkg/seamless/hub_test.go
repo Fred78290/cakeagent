@@ -995,6 +995,25 @@ func TestHubAttached(t *testing.T) {
 	}
 }
 
+type lockedBuffer struct {
+	mu     sync.Mutex
+	buffer bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	return b.buffer.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	return b.buffer.String()
+}
+
 // greetWithoutHost runs one connection of a compositor to a hub that cannot reach the host, and returns once the hub
 // has closed it.
 func greetWithoutHost(t *testing.T, rig *hubRig, account Account) {
@@ -1050,6 +1069,14 @@ func TestHubIdentifiesACompositorWithoutAHost(t *testing.T) {
 		t.Fatal("nobody else said hello")
 	}
 
+	rig.hub.forget(alice.UID)
+
+	if rig.hub.Identified(alice.UID) {
+		t.Fatal("a forgotten hello vouches for nobody")
+	}
+
+	greetWithoutHost(t, rig, alice)
+
 	rig.hub.mu.Lock()
 	rig.hub.greeted[alice.UID] = time.Now().Add(-greetingValidity)
 	rig.hub.mu.Unlock()
@@ -1067,7 +1094,8 @@ func TestHubReportsAWaitingCompositorOnce(t *testing.T) {
 		return nil, errors.New("connection reset by peer")
 	}
 
-	var logged bytes.Buffer
+	// The goroutine reading the host link logs on its own: the buffer is read while it may still write.
+	var logged lockedBuffer
 
 	previous := glog.StandardLogger().Out
 	glog.SetOutput(&logged)

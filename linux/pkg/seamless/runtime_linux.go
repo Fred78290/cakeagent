@@ -871,6 +871,9 @@ func (s *supervisor) runUser(name string, primary bool) {
 			continue
 		}
 
+		// The new compositor has to say hello itself.
+		s.hub.forget(a.UID)
+
 		started := time.Now()
 		err = runOnce(s.ctx, cfg, a, runtimeDir)
 

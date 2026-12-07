@@ -681,6 +681,15 @@ func (h *Hub) greet(uid uint32) {
 	h.greeted[uid] = time.Now()
 }
 
+// forget drops the last hello of uid. It is called before a new compositor is started: the hello of the one before
+// must not vouch for it, as its socket answers before it is done setting up (the X display comes after).
+func (h *Hub) forget(uid uint32) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	delete(h.greeted, uid)
+}
+
 // startsWaiting records whether the compositor of uid waits for a host, and tells whether that is news.
 func (h *Hub) startsWaiting(uid uint32, waiting bool) bool {
 	h.mu.Lock()
