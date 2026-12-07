@@ -419,6 +419,10 @@ type Hub struct {
 	focusWindow uint32
 	// budget bounds the memory of the compositors' frames being read; made on first use.
 	budget *memBudget
+	// greeted is when the compositor of each uid last said hello, attached to a host or not. waiting are the uids
+	// already reported to have no host to attach to, so that their retries (every second) are not all logged.
+	greeted map[uint32]time.Time
+	waiting map[uint32]bool
 
 	// closing is set when Serve shuts down: from then on no compositor is attached and no host connection published.
 	// stop is closed with it, to cut short a dial or a handshake with the host in progress. conns are the accepted
@@ -645,6 +649,71 @@ func (h *Hub) Attached(uid uint32) bool {
 	return false
 }
 
+// greetingValidity is how long a hello vouches for a compositor that has no host: it says it again about every second,
+// and the rest is room for a host that is slow to refuse the connection.
+const greetingValidity = 30 * time.Second
+
+var errNoHost = errors.New("cannot reach the host")
+
+// Identified tells whether a compositor of the account with this uid is known to run: attached, or having said hello
+// lately. Without a host showing the windows none can be attached, and applications can be started all the same.
+func (h *Hub) Identified(uid uint32) bool {
+	if h.Attached(uid) {
+		return true
+	}
+
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	at, ok := h.greeted[uid]
+
+	return ok && time.Since(at) < greetingValidity
+}
+
+func (h *Hub) greet(uid uint32) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	if h.greeted == nil {
+		h.greeted = map[uint32]time.Time{}
+	}
+
+	h.greeted[uid] = time.Now()
+}
+
+// forget drops the last hello of uid. It is called before a new compositor is started: the hello of the one before
+// must not vouch for it, as its socket answers before it is done setting up (the X display comes after).
+func (h *Hub) forget(uid uint32) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	delete(h.greeted, uid)
+}
+
+// startsWaiting records whether the compositor of uid waits for a host, and tells whether that is news.
+func (h *Hub) startsWaiting(uid uint32, waiting bool) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	if !waiting {
+		delete(h.waiting, uid)
+
+		return false
+	}
+
+	if h.waiting[uid] {
+		return false
+	}
+
+	if h.waiting == nil {
+		h.waiting = map[uint32]bool{}
+	}
+
+	h.waiting[uid] = true
+
+	return true
+}
+
 // titlePrefix is what goes in front of the window titles of an account. It is asked again for every title, so
 // compositors that connected before the primary account was known are labelled properly once it is.
 func (h *Hub) titlePrefix(a Account) string {
@@ -702,6 +771,8 @@ func (h *Hub) Serve(ctx context.Context, l net.Listener) error {
 	if h.closing {
 		h.closing = false
 		h.stop = nil
+		h.greeted = nil
+		h.waiting = nil
 	}
 
 	h.mu.Unlock()
@@ -822,7 +893,14 @@ func (h *Hub) handle(conn net.Conn) {
 		}
 	}
 
-	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, net.ErrClosed) {
+	switch {
+	case err == nil, errors.Is(err, io.EOF), errors.Is(err, net.ErrClosed):
+	case errors.Is(err, errNoHost):
+		// Normal while nothing shows the guest's windows: the compositor retries until something does.
+		if h.startsWaiting(account.UID, true) {
+			glog.Infof("seamless hub: compositor of %s waits for a host: %v", account.Name, err)
+		}
+	default:
 		glog.Warnf("seamless hub: compositor of %s: %v", account.Name, err)
 	}
 }
@@ -833,6 +911,8 @@ func (h *Hub) serve(conn net.Conn, reader *bufio.Reader, account Account, versio
 		return fmt.Errorf("protocol version %d, the newest this agent speaks is %d", version, maxVersion)
 	}
 
+	h.greet(account.UID)
+
 	peer, err := h.attach(conn, account, version, name)
 
 	if err != nil {
@@ -840,6 +920,8 @@ func (h *Hub) serve(conn net.Conn, reader *bufio.Reader, account Account, versio
 	}
 
 	defer h.drop(peer)
+
+	h.startsWaiting(account.UID, false)
 
 	glog.Infof("seamless hub: compositor of %s connected (slot %d)", account.Name, peer.slot)
 
@@ -1238,7 +1320,7 @@ func (h *Hub) handshake(version uint16, name string, stop <-chan struct{}) (link
 	select {
 	case d := <-result:
 		if d.err != nil {
-			return nil, false, fmt.Errorf("cannot reach the host: %w", d.err)
+			return nil, false, fmt.Errorf("%w: %w", errNoHost, d.err)
 		}
 
 		conn = d.conn

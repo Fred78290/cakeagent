@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	glog "github.com/sirupsen/logrus"
 )
 
 // A fake host: the other end of the hub's connection to the host.
@@ -990,6 +992,159 @@ func TestHubAttached(t *testing.T) {
 
 	if h.Attached(1000) {
 		t.Fatal("a closed connection is not an attached compositor")
+	}
+}
+
+type lockedBuffer struct {
+	mu     sync.Mutex
+	buffer bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	return b.buffer.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	return b.buffer.String()
+}
+
+// greetWithoutHost runs one connection of a compositor to a hub that cannot reach the host, and returns once the hub
+// has closed it.
+func greetWithoutHost(t *testing.T, rig *hubRig, account Account) {
+	t.Helper()
+
+	hubSide, compSide := net.Pipe()
+
+	closeOnCleanup(t, hubSide, compSide)
+
+	rig.mu.Lock()
+	rig.accounts[hubSide] = account
+	rig.mu.Unlock()
+
+	handled := make(chan struct{})
+
+	go func() {
+		defer close(handled)
+
+		rig.hub.handle(hubSide)
+	}()
+
+	if _, err := compSide.Write(buildHello(2, "caker-seamlessd")); err != nil {
+		t.Fatal(err)
+	}
+
+	expectClosed(t, compSide, bufio.NewReader(compSide), "no host, no acknowledgement")
+
+	<-handled
+}
+
+func TestHubIdentifiesACompositorWithoutAHost(t *testing.T) {
+	rig := newHubRig(t)
+
+	rig.hub.Dial = func() (net.Conn, error) {
+		return nil, errors.New("connection reset by peer")
+	}
+
+	if rig.hub.Identified(alice.UID) {
+		t.Fatal("no compositor has said hello yet")
+	}
+
+	greetWithoutHost(t, rig, alice)
+
+	if rig.hub.Attached(alice.UID) {
+		t.Fatal("there is no host to attach to")
+	}
+
+	if !rig.hub.Identified(alice.UID) {
+		t.Fatal("the compositor said hello: it runs, with or without a host")
+	}
+
+	if rig.hub.Identified(alice.UID + 1) {
+		t.Fatal("nobody else said hello")
+	}
+
+	rig.hub.forget(alice.UID)
+
+	if rig.hub.Identified(alice.UID) {
+		t.Fatal("a forgotten hello vouches for nobody")
+	}
+
+	greetWithoutHost(t, rig, alice)
+
+	rig.hub.mu.Lock()
+	rig.hub.greeted[alice.UID] = time.Now().Add(-greetingValidity)
+	rig.hub.mu.Unlock()
+
+	if rig.hub.Identified(alice.UID) {
+		t.Fatal("a compositor that stopped saying hello is not vouched for any longer")
+	}
+}
+
+func TestHubReportsAWaitingCompositorOnce(t *testing.T) {
+	rig := newHubRig(t)
+
+	dial := rig.hub.Dial
+	rig.hub.Dial = func() (net.Conn, error) {
+		return nil, errors.New("connection reset by peer")
+	}
+
+	// The goroutine reading the host link logs on its own: the buffer is read while it may still write.
+	var logged lockedBuffer
+
+	previous := glog.StandardLogger().Out
+	glog.SetOutput(&logged)
+	t.Cleanup(func() { glog.SetOutput(previous) })
+
+	reports := func() int { return strings.Count(logged.String(), "waits for a host") }
+
+	greetWithoutHost(t, rig, alice)
+	greetWithoutHost(t, rig, alice)
+
+	if reports() != 1 {
+		t.Fatalf("a retry must not be reported again:\n%s", logged.String())
+	}
+
+	// A host that comes and goes: the next wait is news again.
+	rig.hub.Dial = dial
+
+	hubSide, compSide := net.Pipe()
+
+	closeOnCleanup(t, hubSide, compSide)
+
+	rig.mu.Lock()
+	rig.accounts[hubSide] = alice
+	rig.mu.Unlock()
+
+	handled := make(chan struct{})
+
+	go func() {
+		defer close(handled)
+
+		rig.hub.handle(hubSide)
+	}()
+
+	if _, err := compSide.Write(buildHello(2, "caker-seamlessd")); err != nil {
+		t.Fatal(err)
+	}
+
+	readOne(t, compSide, bufio.NewReader(compSide))
+	compSide.Close()
+	<-handled
+
+	rig.hub.Dial = func() (net.Conn, error) {
+		return nil, errors.New("connection reset by peer")
+	}
+
+	greetWithoutHost(t, rig, alice)
+
+	if reports() != 2 {
+		t.Fatalf("a wait after a host was there must be reported:\n%s", logged.String())
 	}
 }
 
