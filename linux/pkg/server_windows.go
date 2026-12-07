@@ -6,8 +6,6 @@ package pkg
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"fmt"
 	"net"
 	"net/url"
@@ -32,7 +30,6 @@ import (
 	glog "github.com/sirupsen/logrus"
 	"golang.org/x/exp/slices"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials"
 )
 
 const (
@@ -527,29 +524,13 @@ func StartServer(cfg *types.Config) (grpcServer *grpc.Server, err error) {
 		return nil, fmt.Errorf("failed to parse address: %w", err)
 	}
 
-	if cfg.TlsCert != "" && cfg.TlsKey != "" && cfg.CaCert != "" {
-		certPool := x509.NewCertPool()
+	options, err := serverOptions(cfg)
 
-		if certificate, e := tls.LoadX509KeyPair(cfg.TlsCert, cfg.TlsKey); e != nil {
-			return nil, fmt.Errorf("failed to read certificate files: %w", e)
-		} else if bs, e := os.ReadFile(cfg.CaCert); e != nil {
-			return nil, fmt.Errorf("failed to read client ca cert: %w", e)
-		} else if ok := certPool.AppendCertsFromPEM(bs); !ok {
-			return nil, fmt.Errorf("failed to append client certs")
-		} else {
-			transportCreds := credentials.NewTLS(&tls.Config{
-				Certificates: []tls.Certificate{certificate},
-				ClientAuth:   tls.RequireAndVerifyClientCert,
-				ClientCAs:    certPool,
-				RootCAs:      certPool,
-				ServerName:   "localhost",
-			})
-
-			grpcServer = grpc.NewServer(grpc.Creds(transportCreds))
-		}
-	} else {
-		grpcServer = grpc.NewServer()
+	if err != nil {
+		return nil, err
 	}
+
+	grpcServer = grpc.NewServer(options...)
 
 	glog.Infof("Starting gRPC server on %s", cfg.Address)
 	cakeagent.RegisterCakeAgentServiceServer(grpcServer, &server{})

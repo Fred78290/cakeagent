@@ -6,8 +6,6 @@ package pkg
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"fmt"
 	"io"
 	"net"
@@ -45,7 +43,6 @@ import (
 	"golang.org/x/exp/slices"
 	"golang.org/x/sys/unix"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials"
 )
 
 const (
@@ -1467,28 +1464,10 @@ func StartServer(cfg *types.Config) (grpcServer *grpc.Server, err error) {
 			err = nil
 		}
 
-		if cfg.TlsCert != "" && cfg.TlsKey != "" && cfg.CaCert != "" {
-			certPool := x509.NewCertPool()
-
-			if certificate, e := tls.LoadX509KeyPair(cfg.TlsCert, cfg.TlsKey); e != nil {
-				err = fmt.Errorf("failed to read certificate files: %s", e)
-			} else if bs, e := os.ReadFile(cfg.CaCert); e != nil {
-				err = fmt.Errorf("failed to read client ca cert: %s", e)
-			} else if ok := certPool.AppendCertsFromPEM(bs); !ok {
-				err = fmt.Errorf("failed to append client certs")
-			} else {
-				transportCreds := credentials.NewTLS(&tls.Config{
-					Certificates: []tls.Certificate{certificate},
-					ClientAuth:   tls.RequireAndVerifyClientCert,
-					ClientCAs:    certPool,
-					RootCAs:      certPool,
-					ServerName:   "localhost",
-				})
-
-				grpcServer = grpc.NewServer(grpc.Creds(transportCreds))
-			}
+		if options, e := serverOptions(cfg); e != nil {
+			err = e
 		} else {
-			grpcServer = grpc.NewServer()
+			grpcServer = grpc.NewServer(options...)
 		}
 
 		if err == nil {

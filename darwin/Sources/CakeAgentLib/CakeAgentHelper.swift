@@ -893,7 +893,9 @@ public struct CakeAgentHelper: Sendable {
 				tlsCert: String?,
 				tlsKey: String?,
 				retries: ConnectionBackoff.Retries = .unlimited,
-				interceptors: CakeAgentServiceClientInterceptorFactoryProtocol? = nil) throws {
+				interceptors: CakeAgentServiceClientInterceptorFactoryProtocol? = nil,
+				magicKey: String? = nil,
+				pinnedCA: String? = nil) throws {
 		self.eventLoopGroup = on
 		self.client = try Self.createClient(on: on,
 											listeningAddress: listeningAddress,
@@ -902,7 +904,9 @@ public struct CakeAgentHelper: Sendable {
 											tlsCert: tlsCert,
 											tlsKey: tlsKey,
 											retries: retries,
-											interceptors: interceptors)
+											interceptors: interceptors,
+											magicKey: magicKey,
+											pinnedCA: pinnedCA)
 	}
 	
 	public func close() async throws {
@@ -921,6 +925,10 @@ public struct CakeAgentHelper: Sendable {
 		try self.client.close().wait()
 	}
 	
+	/// `magicKey` is the password of the VM, sent with every call. The client certificate is still presented, for an agent
+	/// that doesn't know the password. `pinnedCA` (PEM text) is the authority of the certificate the guest's agent was
+	/// installed with, checked instead of `caCert`: with both, the guest stays reachable after the host's certificates
+	/// have changed.
 	public static func createClient(on: EventLoopGroup,
 									listeningAddress: URL,
 									connectionTimeout: Int64,
@@ -928,7 +936,9 @@ public struct CakeAgentHelper: Sendable {
 									tlsCert: String?,
 									tlsKey: String?,
 									retries: ConnectionBackoff.Retries = .unlimited,
-									interceptors: CakeAgentServiceClientInterceptorFactoryProtocol? = nil) throws -> CakeAgentClient {
+									interceptors: CakeAgentServiceClientInterceptorFactoryProtocol? = nil,
+									magicKey: String? = nil,
+									pinnedCA: String? = nil) throws -> CakeAgentClient {
 		let target: ConnectionTarget
 		
 		if listeningAddress.scheme == "unix" || listeningAddress.isFileURL {
@@ -941,20 +951,29 @@ public struct CakeAgentHelper: Sendable {
 		
 		var clientConfiguration = ClientConnection.Configuration.default(target: target, eventLoopGroup: on)
 		
+		let magicKey = magicKey.flatMap { $0.isEmpty ? nil : $0 }
+		var certificateChain: [NIOSSLCertificateSource] = []
+		var privateKey: NIOSSLPrivateKeySource? = nil
+
 		if let tlsCert = tlsCert, let tlsKey = tlsKey {
-			let tlsCert = try NIOSSLCertificate(file: tlsCert, format: .pem)
-			let tlsKey = try NIOSSLPrivateKey(file: tlsKey, format: .pem)
+			certificateChain = [.certificate(try NIOSSLCertificate(file: tlsCert, format: .pem))]
+			privateKey = .privateKey(try NIOSSLPrivateKey(file: tlsKey, format: .pem))
+		}
+
+		if privateKey != nil || magicKey != nil {
 			let trustRoots: NIOSSLTrustRoots
-			
-			if let caCert: String = caCert {
+
+			if let pinnedCA, pinnedCA.isEmpty == false {
+				trustRoots = .certificates(try NIOSSLCertificate.fromPEMBytes(Array(pinnedCA.utf8)))
+			} else if let caCert: String = caCert {
 				trustRoots = .certificates([try NIOSSLCertificate(file: caCert, format: .pem)])
 			} else {
-				trustRoots = NIOSSLTrustRoots.default
+				throw ValidationError("CA certificate is required when using TLS (provide caCert or pinnedCA)")
 			}
-			
+
 			clientConfiguration.tlsConfiguration = GRPCTLSConfiguration.makeClientConfigurationBackedByNIOSSL(
-				certificateChain: [.certificate(tlsCert)],
-				privateKey: .privateKey(tlsKey),
+				certificateChain: certificateChain,
+				privateKey: privateKey,
 				trustRoots: trustRoots,
 				certificateVerification: .noHostnameVerification)
 		}
@@ -965,7 +984,13 @@ public struct CakeAgentHelper: Sendable {
 			clientConfiguration.connectionBackoff = ConnectionBackoff(maximumBackoff: TimeInterval(connectionTimeout))
 		}
 		
-		return CakeAgentClient(channel: ClientConnection(configuration: clientConfiguration), interceptors: interceptors)
+		let connection = ClientConnection(configuration: clientConfiguration)
+
+		if let magicKey {
+			return CakeAgentClient(channel: CakeAgentMagicKeyChannel(channel: connection, magicKey: magicKey), interceptors: interceptors)
+		}
+
+		return CakeAgentClient(channel: connection, interceptors: interceptors)
 	}
 	
 	public func resizeDisk(callOptions: CallOptions? = nil) throws -> ResizeReply {
