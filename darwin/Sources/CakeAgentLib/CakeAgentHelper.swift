@@ -968,7 +968,7 @@ public struct CakeAgentHelper: Sendable {
 			} else if let caCert: String = caCert {
 				trustRoots = .certificates([try NIOSSLCertificate(file: caCert, format: .pem)])
 			} else {
-				trustRoots = NIOSSLTrustRoots.default
+				throw ValidationError("CA certificate is required when using TLS (provide caCert or pinnedCA)")
 			}
 
 			clientConfiguration.tlsConfiguration = GRPCTLSConfiguration.makeClientConfigurationBackedByNIOSSL(
