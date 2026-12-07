@@ -44,7 +44,17 @@ func loadMagicKeyHash(tlsKey string) (string, error) {
 		return "", fmt.Errorf("failed to read the magic key: %w", err)
 	}
 
-	return strings.ToLower(strings.TrimSpace(string(data))), nil
+	hash := strings.ToLower(strings.TrimSpace(string(data)))
+
+	if len(hash) != sha256.Size*2 {
+		return "", fmt.Errorf("invalid magic key hash length: %d", len(hash))
+	}
+
+	if _, err := hex.DecodeString(hash); err != nil {
+		return "", fmt.Errorf("invalid magic key hash: %w", err)
+	}
+
+	return hash, nil
 }
 
 // authenticator lets a call in with the VM's password, or with a client certificate of the CA.
