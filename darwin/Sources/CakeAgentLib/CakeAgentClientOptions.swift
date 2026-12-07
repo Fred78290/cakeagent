@@ -40,6 +40,12 @@ public struct CakeAgentClientOptions: ParsableArguments {
 	@Option(name: [.customLong("tls-key")], help: "Client private key")
 	public var tlsKey: String?
 
+	@Option(name: [.customLong("magic-key")], help: ArgumentHelp("Password of the agent", visibility: .private))
+	public var magicKey: String?
+
+	@Option(name: [.customLong("pinned-ca")], help: ArgumentHelp("CA certificate (PEM text) of the agent, instead of --ca-cert", visibility: .private))
+	public var pinnedCA: String?
+
 	public init() {
 	}
 
@@ -70,6 +76,8 @@ public struct CakeAgentClientOptions: ParsableArguments {
 			self.caCert = nil
 			self.tlsCert = nil
 			self.tlsKey = nil
+			self.magicKey = nil
+			self.pinnedCA = nil
 		} else {
 			guard let caCert else {
 				throw ValidationError("CA certificate is required")
@@ -105,6 +113,8 @@ public struct CakeAgentClientOptions: ParsableArguments {
 		                                        tlsCert: self.tlsCert?.expandingTildeInPath,
 		                                        tlsKey: self.tlsKey?.expandingTildeInPath,
 		                                        retries: retries,
-		                                        interceptors: interceptors)
+		                                        interceptors: interceptors,
+		                                        magicKey: self.magicKey,
+		                                        pinnedCA: self.pinnedCA)
 	}
 }
