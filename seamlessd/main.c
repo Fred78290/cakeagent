@@ -368,6 +368,12 @@ static void send_hints(struct server *s, struct window *w) {
 	wbuf_free(&b);
 }
 
+/* Without a host to show the windows, the agent's hub drops each connection and the compositor tries again every second:
+ * only the end of a connection a host had acknowledged is worth a line. */
+static void log_host_closed(const struct server *s) {
+	wlr_log(s->ready ? WLR_INFO : WLR_DEBUG, "host connection closed");
+}
+
 static void transport_close(struct server *s) {
 	if (s->fd_source) {
 		wl_event_source_remove(s->fd_source);
@@ -1200,7 +1206,7 @@ static void handle_host_message(struct server *s, const struct host_msg *m) {
 			return;
 		}
 
-		wlr_log(WLR_INFO, "protocol %u with the host", m->version);
+		wlr_log(WLR_INFO, "connected to the host, protocol %u", m->version);
 		s->ready = true;
 		apply_scale(s, m->u32a);
 		announce_all(s);
@@ -1277,7 +1283,7 @@ static int on_host_fd(int fd, uint32_t mask, void *data) {
 	struct server *s = data;
 
 	if (mask & (WL_EVENT_HANGUP | WL_EVENT_ERROR)) {
-		wlr_log(WLR_INFO, "host connection closed");
+		log_host_closed(s);
 		transport_close(s);
 		return 0;
 	}
@@ -1294,7 +1300,7 @@ static int on_host_fd(int fd, uint32_t mask, void *data) {
 		ssize_t n = recv(fd, chunk, sizeof(chunk), 0);
 
 		if (n == 0 || (n < 0 && errno != EAGAIN && errno != EINTR)) {
-			wlr_log(WLR_INFO, "host connection closed");
+			log_host_closed(s);
 			transport_close(s);
 			return 0;
 		}
@@ -1406,7 +1412,7 @@ static int on_reconnect_timer(void *data) {
 	fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
 	s->fd = fd;
 	s->fd_source = wl_event_loop_add_fd(s->loop, fd, WL_EVENT_READABLE, on_host_fd, s);
-	wlr_log(WLR_INFO, "connected to the host (%s)", s->connect_spec);
+	wlr_log(WLR_DEBUG, "connected to %s", s->connect_spec);
 	send_hello(s);
 
 	return 0;
