@@ -114,8 +114,6 @@ public extension FileHandle {
 			return
 		}
 
-		let error = errno
-
 		if error == EPERM && self.isControllingTerminal() {
 			let terminal = open("/dev/tty", O_RDWR | O_NOCTTY | O_CLOEXEC)
 
@@ -126,6 +124,8 @@ public extension FileHandle {
 					return
 				}
 			}
+
+			throw Errno(rawValue: errno)
 		}
 
 		throw Errno(rawValue: error)
