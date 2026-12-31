@@ -102,8 +102,8 @@ jobs:
           else
             export VERSION="v${BASE_VERSION}.$(git rev-list --count HEAD)"
           fi
-          ./ci/setup-keychain.sh
-          ./ci/create-pkg.sh
+          ./.ci/setup-keychain.sh
+          ./.ci/create-pkg.sh
           security delete-keychain build.keychain
 
       - name: "Create release"
@@ -120,12 +120,13 @@ jobs:
             ./_artifacts/cakeagent-windows-arm64.exe
 
 
+
       - name: Create Pre MacOS package
         if: github.event_name == 'push' && github.ref == 'refs/tags/ci-build'
         run: |
           export VERSION="v${BASE_VERSION}.$(git rev-list --count HEAD)"
-          ./ci/setup-keychain.sh
-          ./ci/create-pkg.sh
+          ./.ci/setup-keychain.sh
+          ./.ci/create-pkg.sh
           security delete-keychain build.keychain
     
       - name: "Create prerelease"
@@ -137,4 +138,6 @@ jobs:
             ./_artifacts/cakeagent-linux-amd64 \
             ./_artifacts/cakeagent-linux-arm64 \
             ./_artifacts/cakeagent-darwin-amd64 \
-            ./_artifacts/cakeagent-darwin-arm64
+            ./_artifacts/cakeagent-darwin-arm64 \
+            ./_artifacts/cakeagent-windows-amd64.exe \
+            ./_artifacts/cakeagent-windows-arm64.exe
