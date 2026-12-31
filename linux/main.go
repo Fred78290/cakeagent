@@ -108,6 +108,18 @@ var serviceStopCmd = &cobra.Command{
 	},
 }
 
+var serviceRestartCmd = &cobra.Command{
+	Use:   "restart",
+	Short: "Restart the cakeagent service",
+	Run: func(cmd *cobra.Command, args []string) {
+		setupLogging()
+		if err := service.RestartService(cfg); err != nil {
+			glog.Fatalf("failed to restart service: %v", err)
+		}
+		glog.Info("Service restarted successfully")
+	},
+}
+
 var infosCmd = &cobra.Command{
 	Use:   "infos",
 	Short: "Display system information",
@@ -531,6 +543,7 @@ func init() {
 	serviceCmd.AddCommand(removeServiceCmd)
 	serviceCmd.AddCommand(serviceStartCmd)
 	serviceCmd.AddCommand(serviceStopCmd)
+	serviceCmd.AddCommand(serviceRestartCmd)
 
 	// Add infos command flags
 	infosCmd.Flags().BoolVar(&jsonOutput, "json", false, "Output system information in JSON format")

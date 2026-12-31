@@ -12,6 +12,7 @@ Toute option peut être donnée par une variable d'environnement préfixée `CAK
 cakeagent
 ├── serve                                     démarre le serveur gRPC
 ├── version                                   affiche la version
+├── update [--check] [--force]                installe la dernière release GitHub et redémarre le service
 ├── infos [--json]                            informations système
 ├── cpu-usage [--json]                        usage CPU en continu
 ├── ping [message] [--json]                   test aller-retour
@@ -22,12 +23,15 @@ cakeagent
     ├── install                               installe le service et le démarre
     ├── remove                                supprime le service
     ├── start                                 démarre le service installé
-    └── stop                                  arrête le service installé
+    ├── stop                                  arrête le service installé
+    └── restart                               redémarre le service installé
 ```
 
 Options globales : `--log-level` (`panic|debug|info|warning|error|fatal`) et `--log-format` (`text|json`).
 
 `cakeagent version` affiche `The current version is: <version>, build at: <date>`, et c'est aussi la valeur de `agentVersion` dans la réponse `Info` : Caker s'en sert pour savoir si l'agent d'un invité doit être mis à jour (voir [Versions et publication](releases)).
+
+`cakeagent update` télécharge la dernière release GitHub de la plateforme, vérifie sa taille, son empreinte SHA-256 et sa version, remplace l'exécutable lancé puis redémarre le service. Une release qui n'est pas plus récente est ignorée sauf avec `--force` ; `--check` indique seulement si une mise à jour existe. La commande demande les droits root (administrateur sous Windows). Lancée depuis un shell ouvert par l'agent, le redémarrage ferme ce shell et se termine sans lui.
 
 ### Options de `serve` et `service install`
 
@@ -89,6 +93,7 @@ Any flag can be given as an environment variable prefixed with `CAKEAGENT_` (`CA
 cakeagent
 ├── serve                                     start the gRPC server
 ├── version                                   display version information
+├── update [--check] [--force]                install the latest GitHub release and restart the service
 ├── infos [--json]                            display system information
 ├── cpu-usage [--json]                        display continuous CPU usage
 ├── ping [message] [--json]                   round-trip ping test
@@ -99,12 +104,15 @@ cakeagent
     ├── install                               install the service and start it
     ├── remove                                remove the service
     ├── start                                 start the installed service
-    └── stop                                  stop the installed service
+    ├── stop                                  stop the installed service
+    └── restart                               restart the installed service
 ```
 
 Global flags: `--log-level` (`panic|debug|info|warning|error|fatal`) and `--log-format` (`text|json`).
 
 `cakeagent version` prints `The current version is: <version>, build at: <date>`, and that version is also the `agentVersion` of the `Info` reply: Caker uses it to tell whether a guest's agent must be updated (see [Versions and releases](releases)).
+
+`cakeagent update` downloads the latest GitHub release for the platform, checks its size, SHA-256 digest and version, replaces the executable it was started from and restarts the service. A release that is not newer is ignored unless `--force` is given; `--check` only reports whether there is an update. It needs root (administrator on Windows). When run from a shell opened through the agent, the restart closes that shell and completes without it.
 
 ### `serve` and `service install` flags
 

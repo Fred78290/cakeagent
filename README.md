@@ -187,6 +187,7 @@ These scripts expect certificates under `~/.cake/agent/` (`ca.pem`, `server.pem`
 cakeagent
 ├── serve                                    start the gRPC server
 ├── version                                  display version information
+├── update [--check] [--force]               install the latest GitHub release and restart the service
 ├── infos [--json]                           display system information
 ├── cpu-usage [--json]                       display continuous CPU usage
 ├── ping [message] [--json]                  round-trip ping test
@@ -197,7 +198,8 @@ cakeagent
     ├── install                              install as a system service (systemd/OpenRC) and start it
     ├── remove                               remove the system service
     ├── start                                start the installed service
-    └── stop                                 stop the installed service
+    ├── stop                                 stop the installed service
+    └── restart                              restart the installed service
 ```
 
 Global flags: `--log-level` (`panic|debug|info|warning|error|fatal`), `--log-format` (`text|json`).
@@ -215,6 +217,14 @@ Global flags: `--log-level` (`panic|debug|info|warning|error|fatal`), `--log-for
 | `--mount` (`service install` only) | — | Repeatable `name:target[,opts...]` mount to configure at install time |
 | `--seamless` (Linux, `serve`/`service install`) | `false` | Run the seamless windows compositor next to the agent |
 | `--seamless-user`, `--seamless-port`, `--seamless-layout`, `--seamless-binary` (Linux) | first regular user, `5100`, —, `/usr/libexec/caker/caker-seamlessd` | Compositor account, host vsock port, XKB layout and binary path |
+
+`update` compares the running version with the [latest release](https://github.com/Fred78290/cakeagent/releases/latest), downloads `cakeagent-<os>-<arch>`, checks its size, SHA-256 digest and version, replaces the executable it was started from and restarts the service. A release as old as the running version is ignored unless `--force` is given, and `--check` only reports what is available. Run it as root (administrator on Windows):
+
+```bash
+sudo cakeagent update
+```
+
+It can be run from a shell opened through the agent: the restart closes that shell, and completes without it.
 
 `mount` string format: `name:target[,uid=X,gid=Y,ro,early]`, e.g.:
 
