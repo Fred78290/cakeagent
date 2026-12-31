@@ -148,6 +148,17 @@ func TestAssetName(t *testing.T) {
 	}
 }
 
+func TestRestartCommand(t *testing.T) {
+	for systemdRun, want := range map[string]string{
+		"":                     "/bin/cakeagent.old-1 service restart",
+		"/usr/bin/systemd-run": "/usr/bin/systemd-run --scope --quiet -- /bin/cakeagent.old-1 service restart",
+	} {
+		if got := strings.Join(restartCommand("/bin/cakeagent.old-1", systemdRun), " "); got != want {
+			t.Errorf("restartCommand with %q = %q", systemdRun, got)
+		}
+	}
+}
+
 func TestRunInstallsAndRestarts(t *testing.T) {
 	f := newFixture(t, newAgent, "")
 	stale := previousPath(f.updater.Executable, "linux", "1")
@@ -195,6 +206,7 @@ func TestRunLeavesTheAgentAlone(t *testing.T) {
 		"same version": {"v1.0.2", Options{}, "up to date"},
 		"newer":        {"v1.0.3", Options{}, "up to date"},
 		"check only":   {"v1.0.1", Options{CheckOnly: true}, "Update available: v1.0.1 -> v1.0.2"},
+		"newer forced": {"v1.0.3", Options{Force: true}, "not downgrading"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t, newAgent, "")

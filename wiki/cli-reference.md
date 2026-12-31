@@ -31,7 +31,7 @@ Options globales : `--log-level` (`panic|debug|info|warning|error|fatal`) et `--
 
 `cakeagent version` affiche `The current version is: <version>, build at: <date>`, et c'est aussi la valeur de `agentVersion` dans la réponse `Info` : Caker s'en sert pour savoir si l'agent d'un invité doit être mis à jour (voir [Versions et publication](releases)).
 
-`cakeagent update` télécharge la dernière release GitHub de la plateforme, vérifie sa taille, son empreinte SHA-256 et sa version, remplace l'exécutable lancé puis redémarre le service. Une release qui n'est pas plus récente est ignorée sauf avec `--force` ; `--check` indique seulement si une mise à jour existe. La commande demande les droits root (administrateur sous Windows). Lancée depuis un shell ouvert par l'agent, le redémarrage ferme ce shell et se termine sans lui.
+`cakeagent update` télécharge la dernière release GitHub de la plateforme, vérifie sa taille, son empreinte SHA-256 et sa version, remplace l'exécutable lancé puis redémarre le service. Un agent déjà à la dernière release n'est réinstallé qu'avec `--force`, un agent plus récent n'est jamais rétrogradé, et `--check` indique seulement si une mise à jour existe. La commande demande les droits root (administrateur sous Windows). Lancée depuis un shell ouvert par l'agent, le redémarrage ferme ce shell et se termine sans lui.
 
 ### Options de `serve` et `service install`
 
@@ -112,7 +112,7 @@ Global flags: `--log-level` (`panic|debug|info|warning|error|fatal`) and `--log-
 
 `cakeagent version` prints `The current version is: <version>, build at: <date>`, and that version is also the `agentVersion` of the `Info` reply: Caker uses it to tell whether a guest's agent must be updated (see [Versions and releases](releases)).
 
-`cakeagent update` downloads the latest GitHub release for the platform, checks its size, SHA-256 digest and version, replaces the executable it was started from and restarts the service. A release that is not newer is ignored unless `--force` is given; `--check` only reports whether there is an update. It needs root (administrator on Windows). When run from a shell opened through the agent, the restart closes that shell and completes without it.
+`cakeagent update` downloads the latest GitHub release for the platform, checks its size, SHA-256 digest and version, replaces the executable it was started from and restarts the service. An agent already running the latest release is reinstalled only with `--force`, a newer one is never downgraded, and `--check` only reports whether there is an update. It needs root (administrator on Windows). When run from a shell opened through the agent, the restart closes that shell and completes without it.
 
 ### `serve` and `service install` flags
 

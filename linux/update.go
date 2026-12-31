@@ -70,7 +70,7 @@ func updateAgent(ctx context.Context) error {
 }
 
 func init() {
-	updateCmd.Flags().BoolVar(&updateOptions.Force, "force", false, "Install the latest release even if this version is as recent")
+	updateCmd.Flags().BoolVar(&updateOptions.Force, "force", false, "Reinstall the latest release if it is the running version")
 	updateCmd.Flags().BoolVar(&updateOptions.CheckOnly, "check", false, "Only report whether an update is available")
 
 	rootCmd.AddCommand(updateCmd)

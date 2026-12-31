@@ -218,7 +218,7 @@ Global flags: `--log-level` (`panic|debug|info|warning|error|fatal`), `--log-for
 | `--seamless` (Linux, `serve`/`service install`) | `false` | Run the seamless windows compositor next to the agent |
 | `--seamless-user`, `--seamless-port`, `--seamless-layout`, `--seamless-binary` (Linux) | first regular user, `5100`, —, `/usr/libexec/caker/caker-seamlessd` | Compositor account, host vsock port, XKB layout and binary path |
 
-`update` compares the running version with the [latest release](https://github.com/Fred78290/cakeagent/releases/latest), downloads `cakeagent-<os>-<arch>`, checks its size, SHA-256 digest and version, replaces the executable it was started from and restarts the service. A release as old as the running version is ignored unless `--force` is given, and `--check` only reports what is available. Run it as root (administrator on Windows):
+`update` compares the running version with the [latest release](https://github.com/Fred78290/cakeagent/releases/latest), downloads `cakeagent-<os>-<arch>`, checks its size, SHA-256 digest and version, replaces the executable it was started from and restarts the service. An agent that already runs the latest release is left alone unless `--force` is given, a newer one is never downgraded, and `--check` only reports what is available. Run it as root (administrator on Windows):
 
 ```bash
 sudo cakeagent update

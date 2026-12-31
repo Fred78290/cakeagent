@@ -44,7 +44,7 @@ type Release struct {
 
 // Options of an update.
 type Options struct {
-	// Force installs the latest release even when the running agent is as recent.
+	// Force reinstalls the latest release when it is the running version. A newer agent is never downgraded.
 	Force bool
 	// CheckOnly reports whether there is an update, without installing it.
 	CheckOnly bool
@@ -135,8 +135,13 @@ func (u *Updater) Run(ctx context.Context, options Options) error {
 		return nil
 	}
 
-	if current && !options.Force {
+	switch {
+	case current && !options.Force:
 		fmt.Fprintf(u.Output, "cakeagent %s is up to date (latest release: %s)\n", u.CurrentVersion, release.Version)
+
+		return nil
+	case current && u.CurrentVersion != release.Version:
+		fmt.Fprintf(u.Output, "cakeagent %s is newer than the latest release %s, not downgrading\n", u.CurrentVersion, release.Version)
 
 		return nil
 	}
@@ -332,8 +337,35 @@ func removePrevious(executable, goos string) {
 	}
 }
 
-// RestartDetached runs `<executable> service restart` in a process that survives the agent being stopped: the update is
-// often run through the agent itself, which takes its shells down with it.
+// restartCommand is `<executable> service restart`, in a transient scope when systemdRun is given: stopping a systemd
+// service kills everything left in its cgroup, which a new session does not leave.
+func restartCommand(executable, systemdRun string) []string {
+	command := []string{executable, "service", "restart"}
+
+	if systemdRun != "" {
+		command = append([]string{systemdRun, "--scope", "--quiet", "--"}, command...)
+	}
+
+	return command
+}
+
+// findSystemdRun returns systemd-run when systemd is the init system, "" otherwise.
+func findSystemdRun() string {
+	// What sd_booted(3) checks, never true outside Linux
+	if _, err := os.Stat("/run/systemd/system"); err != nil {
+		return ""
+	}
+
+	path, err := exec.LookPath("systemd-run")
+	if err != nil {
+		return ""
+	}
+
+	return path
+}
+
+// RestartDetached restarts the service from a process that survives the agent being stopped: the update is often run
+// through the agent itself, which takes its shells down with it.
 func RestartDetached(executable string) error {
 	log, err := os.CreateTemp("", "cakeagent-restart-*.log")
 	if err != nil {
@@ -344,7 +376,8 @@ func RestartDetached(executable string) error {
 	defer log.Close()
 
 	// A file rather than a pipe: the restart must not break when the process reading it is gone
-	cmd := exec.Command(executable, "service", "restart")
+	command := restartCommand(executable, findSystemdRun())
+	cmd := exec.Command(command[0], command[1:]...)
 	cmd.Stdout = log
 	cmd.Stderr = log
 
